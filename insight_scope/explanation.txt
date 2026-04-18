@@ -1,0 +1,84 @@
+End-to-end workflow in your current codebase
+
+1. Entry points and control flow
+CLI entry starts at run.py.
+It parses command-line args and routes to one of two paths:
+Run UI path: run_streamlit in run.py launches Streamlit with app.py.
+Ingestion path: process_data in run.py calls DataIngestionPipeline from data_ingestion.py.
+2. Configuration and boot-time setup
+Global config is loaded from config.py.
+.env variables are read via python-dotenv.
+Defaults include provider=openai, vector_db=chroma, embedding model all-MiniLM-L6-v2.
+Startup also creates required directories for raw data, processed data, and vector db path.
+3. Ingestion workflow (document to vector index)
+In CLI mode, DataIngestionPipeline is initialized in data_ingestion.py.
+The pipeline creates:
+DocumentLoader from document_loader.py.
+EmbeddingManager from embedding_manager.py.
+VectorStore from vector_store.py.
+MongoDBConnector from mongodb_connector.py.
+Then processing is:
+
+File read and chunking:
+PDF handled with PyMuPDF in document_loader.py.
+Text handled by plain UTF-8 read in document_loader.py.
+Chunking is simple character-window chunk_size/chunk_overlap logic.
+Embeddings generated through SentenceTransformer in embedding_manager.py.
+Embeddings + text metadata written into Chroma or FAISS in vector_store.py.
+Document metadata optionally logged to MongoDB in mongodb_connector.py.
+4. UI upload workflow (same ingestion from browser)
+Streamlit sidebar upload lives in app.py.
+Uploaded file is saved under insight_scope/data/raw.
+It runs the same components directly:
+DocumentLoader -> EmbeddingManager -> VectorStore.add_documents.
+Result is an indexed knowledge base ready for retrieval.
+Note:
+
+UI accepts pdf, txt, docx in uploader, but current loader supports pdf and txt paths only in document_loader.py.
+Docx is currently surfaced as unsupported at processing stage in app.py.
+5. Query workflow (question to grounded answer)
+Chat input is handled in app.py.
+On startup, session creates RAGPipeline from rag_pipeline.py.
+Before query, UI checks whether vector store has indexed docs through VectorStore.has_documents in vector_store.py.
+If docs exist, query goes to RAGPipeline.query in rag_pipeline.py.
+Query path inside pipeline:
+Generate query embedding via EmbeddingManager.
+Retrieve top-k chunks via VectorStore.search.
+Build prompt context string from retrieved sources.
+Route generation by provider:
+OpenAI path in _generate_openai.
+Ollama HTTP path in _generate_ollama.
+GPT4All local path in _generate_gpt4all.
+If provider call fails, fallback answer returns retrieved context summary.
+Query log is attempted to MongoDB through MongoDBConnector.log_query.
+UI renders answer plus expandable source citations in app.py.
+6. Data stores and persistence
+Vector data:
+Chroma persistent collection named documents in vector_store.py.
+Or FAISS index binary + pickle metadata files in same module.
+MongoDB:
+Optional best-effort connector in mongodb_connector.py.
+If Mongo is unavailable, connector marks available=False and methods degrade safely.
+Filesystem:
+Raw and processed folders from config.py.
+Vector db directory from env-configured path in config.py.
+7. LLM and model provider routing
+Provider selected by LLM_PROVIDER in .env.example and config.py.
+OpenAI requires OPENAI_API_KEY.
+Ollama uses OLLAMA_BASE_URL and model name.
+GPT4All uses local model name/path and loads model client lazily in rag_pipeline.py.
+8. Tooling stack actually used in code
+UI: Streamlit.
+Parsing/chunking: PyMuPDF plus custom chunker.
+Embeddings: sentence-transformers.
+Vector search: chromadb or faiss.
+LLM generation: openai sdk, Ollama HTTP API, or gpt4all.
+Metadata logging: pymongo.
+Packaging/deploy:
+Dependencies in requirements.txt.
+Container build in Dockerfile.
+Compose runtime in docker-compose.yml.
+Deployment helper in deploy.sh.
+Validation script in validate_deployment.py.
+9. Important practical note
+README mentions LangChain and LlamaIndex, and they are in dependencies, but the currently wired runtime flow is primarily custom pipeline code in rag_pipeline.py, not an explicit LangChain chain graph.
