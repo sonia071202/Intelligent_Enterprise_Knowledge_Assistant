@@ -1,4 +1,5 @@
 """Streamlit frontend for InsightScope."""
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -306,30 +307,34 @@ def render_sources(sources: List[Dict[str, Any]], title: str = "Evidence Trail")
 
     with st.expander(title):
         for index, source in enumerate(sources, start=1):
-            source_name = source.get("metadata", {}).get("source", "Unknown")
+            metadata = source.get("metadata", {})
+            source_name = metadata.get("title", metadata.get("source", "Unknown"))
+            page = metadata.get("page")
             source_text = source.get("text", "No text available.")
             source_score = source.get("score")
             score_display = f"{float(source_score):.4f}" if source_score is not None else "N/A"
+            location = f" · Page {page}" if page is not None else ""
 
-            st.markdown(f"**Source {index}: {source_name}**")
-            st.caption(f"Relevance score: {score_display}")
+            st.markdown(f"**Source {index}: {source_name}{location}**")
+            st.caption(f"Retrieval similarity: {score_display}")
             st.write(source_text)
             if index < len(sources):
                 st.divider()
 
 
 def process_uploaded_document(uploaded_file: Any) -> None:
-    upload_signature = f"{uploaded_file.name}:{uploaded_file.size}"
-    if upload_signature in st.session_state.processed_uploads:
-        st.info("This exact file was already indexed in this session.")
+    file_bytes = uploaded_file.getvalue()
+    file_hash = hashlib.sha256(file_bytes).hexdigest()
+    if file_hash in st.session_state.processed_uploads:
+        st.info(f"{uploaded_file.name} has already been indexed in this session.")
         return
 
+    # Use a sanitized, hash-prefixed filename to avoid path traversal and collisions.
+    safe_name = Path(uploaded_file.name).name.replace(" ", "_")
     save_dir = Path("insight_scope/data/raw")
     save_dir.mkdir(parents=True, exist_ok=True)
-    file_path = save_dir / uploaded_file.name
-
-    with open(file_path, "wb") as output_file:
-        output_file.write(uploaded_file.getbuffer())
+    file_path = save_dir / f"{file_hash[:12]}_{safe_name}"
+    file_path.write_bytes(file_bytes)
 
     with st.spinner("Processing and indexing document..."):
         loader = DocumentLoader()
@@ -355,7 +360,7 @@ def process_uploaded_document(uploaded_file: Any) -> None:
 
         vector_store = VectorStore()
         vector_store.add_documents(chunks, embeddings)
-        st.session_state.processed_uploads.add(upload_signature)
+        st.session_state.processed_uploads.add(file_hash)
         st.success(f"Indexed {len(chunks)} chunks from {uploaded_file.name}.")
 
 
@@ -380,9 +385,15 @@ def render_sidebar() -> str:
         st.session_state.rag_pipeline.set_prompt_template(get_prompt_template(prompt_style))
 
         st.markdown('<p class="sidebar-section">Knowledge Intake</p>', unsafe_allow_html=True)
-        uploaded_file = st.file_uploader("Upload document", type=["pdf", "txt", "docx"])
-        if uploaded_file is not None:
-            process_uploaded_document(uploaded_file)
+        uploaded_files = st.file_uploader(
+            "Upload documents",
+            type=["pdf", "txt", "docx"],
+            accept_multiple_files=True,
+            help="You can select several files. Identical files are skipped within this session.",
+        )
+        if uploaded_files:
+            for uploaded_file in uploaded_files:
+                process_uploaded_document(uploaded_file)
 
         st.markdown('<p class="sidebar-section">Maintenance</p>', unsafe_allow_html=True)
         if st.button("Reset knowledge base", use_container_width=True):
