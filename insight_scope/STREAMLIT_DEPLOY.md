@@ -13,7 +13,7 @@ The runtime dependencies are in `insight_scope/requirements.txt`.
 3. Create an API key and copy it somewhere private.
 4. Do not commit the key to GitHub or paste it into chat.
 
-The old Gemini 1.5 Flash model has been retired. IEKA now defaults to the supported `gemini-2.5-flash` model. You can override it with the `GEMINI_MODEL` environment variable if Google's model availability changes.
+Your original Gemini 1.5 Flash model is no longer available. IEKA defaults to `gemini-3.5-flash-lite`, a current Flash-Lite option suitable for a lightweight demo. You can override it with the `GEMINI_MODEL` environment variable.
 
 ## 2. Deploy
 
@@ -26,7 +26,7 @@ The old Gemini 1.5 Flash model has been retired. IEKA now defaults to the suppor
 
 ```toml
 GEMINI_API_KEY = "paste-your-own-key-here"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 ```
 
 7. Deploy the app and wait for the first build to finish.
