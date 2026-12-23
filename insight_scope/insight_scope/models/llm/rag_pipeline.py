@@ -25,7 +25,9 @@ class RAGPipeline:
 
     def __init__(self, top_k: int = 4):
         self.top_k = top_k
-        self.embedding_manager = EmbeddingManager()
+        # Load the embedding model only when a document is uploaded or a query is made.
+        # This keeps the initial Streamlit page load responsive.
+        self.embedding_manager = None
         self.vector_store = VectorStore()
         self.prompt_template = (
             "You are a helpful document question-answering assistant. "
@@ -45,13 +47,16 @@ class RAGPipeline:
                 "Streamlit app Settings → Secrets, or set it as an environment variable."
             )
 
+        if self.embedding_manager is None:
+            self.embedding_manager = EmbeddingManager()
         query_vector = self.embedding_manager.get_query_embedding(question)
         sources = self.vector_store.similarity_search(query_vector, k=self.top_k)
         if not sources:
             return {"answer": "I couldn't find any indexed document content to search.", "sources": []}
 
         context = "\n\n---\n\n".join(
-            f"Source: {item.get('metadata', {}).get('title', item.get('metadata', {}).get('source', 'Uploaded document'))}\n"
+            f"Source: {item.get('metadata', {}).get('title', item.get('metadata', {}).get('source', 'Uploaded document'))}"
+            f" | Page: {item.get('metadata', {}).get('page', 'N/A')}\n"
             f"{item.get('text', '')}"
             for item in sources
         )
