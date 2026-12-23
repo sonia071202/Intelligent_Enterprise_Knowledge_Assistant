@@ -1,0 +1,68 @@
+"""Gemini-powered retrieval-augmented generation pipeline."""
+import os
+from typing import Any, Dict, Optional
+
+from google import genai
+
+from insight_scope.config.config import GEMINI_MODEL
+from insight_scope.models.embeddings.embedding_manager import EmbeddingManager
+from insight_scope.models.embeddings.vector_store import VectorStore
+
+
+def _read_secret(name: str) -> Optional[str]:
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        import streamlit as st
+        return st.secrets.get(name)
+    except Exception:
+        return None
+
+
+class RAGPipeline:
+    """Retrieve relevant document chunks and ask Gemini to answer from them."""
+
+    def __init__(self, top_k: int = 4):
+        self.top_k = top_k
+        self.embedding_manager = EmbeddingManager()
+        self.vector_store = VectorStore()
+        self.prompt_template = (
+            "You are a helpful document question-answering assistant. "
+            "Answer using only the context below. If the answer is not present, "
+            "say that the uploaded documents do not contain enough information. "
+            "Do not invent facts.\n\nContext:\n{context}\n\nQuestion: {query}\n\nAnswer:"
+        )
+
+    def set_prompt_template(self, template: str) -> None:
+        self.prompt_template = template
+
+    def query(self, question: str) -> Dict[str, Any]:
+        api_key = _read_secret("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError(
+                "Gemini API key is not configured. Add GEMINI_API_KEY in "
+                "Streamlit app Settings → Secrets, or set it as an environment variable."
+            )
+
+        query_vector = self.embedding_manager.get_query_embedding(question)
+        sources = self.vector_store.similarity_search(query_vector, k=self.top_k)
+        if not sources:
+            return {"answer": "I couldn't find any indexed document content to search.", "sources": []}
+
+        context = "\n\n---\n\n".join(
+            f"Source: {item.get('metadata', {}).get('title', item.get('metadata', {}).get('source', 'Uploaded document'))}\n"
+            f"{item.get('text', '')}"
+            for item in sources
+        )
+        prompt = self.prompt_template.format(context=context, query=question)
+
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=os.getenv("GEMINI_MODEL", GEMINI_MODEL),
+            contents=prompt,
+        )
+        answer = getattr(response, "text", None)
+        if not answer:
+            raise RuntimeError("Gemini returned an empty response. Please try again.")
+        return {"answer": answer.strip(), "sources": sources}
