@@ -1,4 +1,4 @@
-"""Streamlit frontend for InsightScope."""
+"""Streamlit frontend for KnowLoom."""
 import hashlib
 import os
 import sys
@@ -25,7 +25,7 @@ except ImportError:
 
 
 st.set_page_config(
-    page_title="InsightScope - Enterprise Knowledge Assistant",
+    page_title="KnowLoom - Enterprise Knowledge Assistant",
     page_icon="🧠",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -379,13 +379,35 @@ def process_uploaded_document(uploaded_file: Any) -> None:
         st.success(f"Indexed {len(chunks)} chunks from {uploaded_file.name}.")
 
 
+def render_library(vector_store: VectorStore) -> None:
+    """Show the files currently represented in the searchable index."""
+    documents = vector_store.metadata.get("documents", [])
+    grouped = {}
+    for item in documents:
+        metadata = item.get("metadata", {})
+        name = metadata.get("title") or metadata.get("source") or "Untitled document"
+        entry = grouped.setdefault(name, {"chunks": 0, "pages": set(), "type": metadata.get("file_type", "file")})
+        entry["chunks"] += 1
+        if metadata.get("page") is not None:
+            entry["pages"].add(metadata["page"])
+
+    with st.expander(f"Knowledge library · {len(grouped)} files", expanded=False):
+        if not grouped:
+            st.info("Your library is empty. Upload a PDF, TXT, or DOCX file to get started.")
+            return
+        for name, details in sorted(grouped.items()):
+            page_note = f", {len(details['pages'])} pages represented" if details["pages"] else ""
+            st.markdown(f"**{name}**")
+            st.caption(f"{details['type'].upper()} · {details['chunks']} searchable passages{page_note}")
+
+
 def render_sidebar() -> str:
     with st.sidebar:
         st.markdown(
             """
             <div class="sidebar-brand">
-                <h2>InsightScope</h2>
-                <p>Enterprise knowledge, rendered into instant answers.</p>
+                <h2>KnowLoom</h2>
+                <p>Your documents, connected to clear answers.</p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -410,14 +432,42 @@ def render_sidebar() -> str:
             for uploaded_file in uploaded_files:
                 process_uploaded_document(uploaded_file)
 
+        st.markdown('<p class="sidebar-section">Workspace</p>', unsafe_allow_html=True)
+        key_ready = bool(os.getenv("GEMINI_API_KEY"))
+        if not key_ready:
+            try:
+                key_ready = bool(st.secrets.get("GEMINI_API_KEY"))
+            except Exception:
+                key_ready = False
+        if key_ready:
+            st.caption("🔐 Gemini API key detected")
+        else:
+            st.warning("Add GEMINI_API_KEY in Streamlit Secrets to enable answers.")
+
+        if st.session_state.messages:
+            transcript = []
+            for item in st.session_state.messages:
+                speaker = "You" if item["role"] == "user" else "KnowLoom"
+                transcript.append(f"## {speaker}\\n\\n{item['content']}")
+            st.download_button(
+                "Download conversation",
+                data="\\n\\n---\\n\\n".join(transcript),
+                file_name="knowloom_conversation.md",
+                mime="text/markdown",
+                use_container_width=True,
+            )
+            if st.button("Clear conversation", use_container_width=True):
+                st.session_state.messages = []
+                st.rerun()
+
         st.markdown('<p class="sidebar-section">Maintenance</p>', unsafe_allow_html=True)
-        if st.button("Reset knowledge base", use_container_width=True):
+        if st.button("Clear indexed documents", use_container_width=True):
             try:
                 vector_store = VectorStore()
                 vector_store.reset()
                 st.session_state.rag_pipeline = RAGPipeline()
                 st.session_state.processed_uploads = set()
-                st.success("Knowledge base cleared. Upload fresh documents to re-index.")
+                st.success("Document index cleared. Upload files to build a new workspace.")
             except Exception as error:
                 st.error(f"Failed to reset knowledge base: {error}")
 
@@ -430,11 +480,10 @@ def render_header(prompt_style: str, chunk_count: int) -> None:
     st.markdown(
         """
         <div class="hero-wrap">
-            <span class="hero-kicker">Enterprise Intelligence Console</span>
-            <h1 class="hero-title">From document sprawl to decision-ready clarity.</h1>
+            <span class="hero-kicker">KNOWLEDGE WORKSPACE</span>
+            <h1 class="hero-title">Make every document easier to understand.</h1>
             <p class="hero-subtitle">
-                Ask complex questions across policies, reports, and audits. InsightScope retrieves grounded evidence and composes
-                high-confidence answers in the response lens you select.
+                Bring PDFs, reports, and notes together. Ask questions in plain language and inspect the source passages behind every answer.
             </p>
         </div>
         """,
@@ -475,7 +524,7 @@ def render_header(prompt_style: str, chunk_count: int) -> None:
 
 
 def render_suggestions() -> None:
-    st.markdown('<p class="suggestion-note">Try one of these prompts to get started:</p>', unsafe_allow_html=True)
+    st.markdown('<p class="suggestion-note">Start with a question like:</p>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
     with c1:
         if st.button("Summarize key financial highlights from uploaded reports", use_container_width=True):
@@ -489,7 +538,7 @@ def render_suggestions() -> None:
 
 
 def get_user_prompt() -> str:
-    prompt = st.chat_input("Ask a question about your enterprise data")
+    prompt = st.chat_input("Ask a question about your documents")
     if not prompt and st.session_state.queued_prompt:
         prompt = st.session_state.queued_prompt
         st.session_state.queued_prompt = ""
@@ -505,18 +554,19 @@ def main() -> None:
     chunk_count = get_document_count(vector_store)
 
     render_header(prompt_style, chunk_count)
+    render_library(vector_store)
     st.write("")
     render_suggestions()
     st.divider()
 
     evidence_trail_number = 1
     for message in st.session_state.messages:
-        avatar = "🧑" if message["role"] == "user" else "🧠"
+        avatar = "🧑" if message["role"] == "user" else "🪡"
         with st.chat_message(message["role"], avatar=avatar):
             st.markdown(message["content"])
             sources = message.get("sources", [])
             if sources:
-                render_sources(sources, title=f"Evidence Trail #{evidence_trail_number}")
+                render_sources(sources, title=f"Sources used · Answer {evidence_trail_number}")
                 evidence_trail_number += 1
 
     prompt = get_user_prompt()
@@ -527,8 +577,8 @@ def main() -> None:
     with st.chat_message("user", avatar="🧑"):
         st.markdown(prompt)
 
-    with st.chat_message("assistant", avatar="🧠"):
-        with st.spinner("Synthesizing evidence-backed response..."):
+    with st.chat_message("assistant", avatar="🪡"):
+        with st.spinner("Searching your documents and preparing an evidence-based answer..."):
             try:
                 live_store = VectorStore()
                 if not has_documents(live_store):
@@ -549,7 +599,7 @@ def main() -> None:
                 st.error(f"Query failed: {error}")
 
         st.markdown(response.get("answer", "No response generated."))
-        render_sources(response.get("sources", []))
+        render_sources(response.get("sources", []), title="Sources used for this answer")
 
     st.session_state.messages.append(
         {
