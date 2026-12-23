@@ -1,5 +1,6 @@
 name: KnowLoom platform checks
 on:
+  workflow_dispatch:
   push:
     branches: ["feature/knowloom-fullstack-platform"]
   pull_request:
