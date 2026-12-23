@@ -1,4 +1,4 @@
-"""Configuration module for InsightScope / IEKA."""
+"""Configuration module for KnowLoom."""
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -13,7 +13,7 @@ PROCESSED_DATA_DIR = DATA_DIR / "processed"
 # Gemini is the original provider. Gemini 1.5 Flash is retired; use a
 # currently supported Flash model and allow a deployment override.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 # Legacy compatibility settings (not required by the Streamlit demo).
