@@ -50,6 +50,9 @@ class RAGPipeline:
         if self.embedding_manager is None:
             self.embedding_manager = EmbeddingManager()
         query_vector = self.embedding_manager.get_query_embedding(question)
+        # Re-open the index so documents uploaded later in this Streamlit session
+        # are visible even though the pipeline object was created before upload.
+        self.vector_store = VectorStore()
         sources = self.vector_store.similarity_search(query_vector, k=self.top_k)
         if not sources:
             return {"answer": "I couldn't find any indexed document content to search.", "sources": []}
