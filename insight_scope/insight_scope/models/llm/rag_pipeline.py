@@ -67,7 +67,7 @@ class RAGPipeline:
 
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", GEMINI_MODEL),
+            model=_read_secret("GEMINI_MODEL") or os.getenv("GEMINI_MODEL", GEMINI_MODEL),
             contents=prompt,
         )
         answer = getattr(response, "text", None)
