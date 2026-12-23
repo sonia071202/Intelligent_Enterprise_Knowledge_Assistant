@@ -16,12 +16,14 @@ try:
     from insight_scope.models.embeddings.vector_store import VectorStore
     from insight_scope.models.llm.rag_pipeline import RAGPipeline
     from insight_scope.utils.preprocessing.document_loader import DocumentLoader
+    from insight_scope.config.config import RAW_DATA_DIR
 except ImportError:
     # Fallback to relative imports for Streamlit Cloud
     from models.embeddings.embedding_manager import EmbeddingManager
     from models.embeddings.vector_store import VectorStore
     from models.llm.rag_pipeline import RAGPipeline
     from utils.preprocessing.document_loader import DocumentLoader
+    from config.config import RAW_DATA_DIR
 
 
 st.set_page_config(
@@ -331,7 +333,7 @@ def process_uploaded_document(uploaded_file: Any) -> None:
 
     # Use a sanitized, hash-prefixed filename to avoid path traversal and collisions.
     safe_name = Path(uploaded_file.name).name.replace(" ", "_")
-    save_dir = Path("insight_scope/data/raw")
+    save_dir = Path(RAW_DATA_DIR)
     save_dir.mkdir(parents=True, exist_ok=True)
     file_path = save_dir / f"{file_hash[:12]}_{safe_name}"
     file_path.write_bytes(file_bytes)
