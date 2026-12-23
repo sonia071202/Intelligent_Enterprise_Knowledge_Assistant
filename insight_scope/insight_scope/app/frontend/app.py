@@ -354,11 +354,26 @@ def process_uploaded_document(uploaded_file: Any) -> None:
             st.warning("No readable content was extracted from this document.")
             return
 
+        vector_store = VectorStore()
+        known_hashes = {
+            item.get("metadata", {}).get("file_hash")
+            for item in vector_store.metadata.get("documents", [])
+        }
+        if file_hash in known_hashes:
+            st.session_state.processed_uploads.add(file_hash)
+            st.info(f"{uploaded_file.name} is already present in the knowledge base.")
+            return
+
+        for chunk in chunks:
+            chunk_metadata = chunk.setdefault("metadata", {})
+            chunk_metadata["title"] = uploaded_file.name
+            chunk_metadata["source"] = uploaded_file.name
+            chunk_metadata["file_hash"] = file_hash
+
         embedding_manager = EmbeddingManager()
         texts = [chunk["text"] for chunk in chunks]
         embeddings = embedding_manager.generate_embeddings(texts)
 
-        vector_store = VectorStore()
         vector_store.add_documents(chunks, embeddings)
         st.session_state.processed_uploads.add(file_hash)
         st.success(f"Indexed {len(chunks)} chunks from {uploaded_file.name}.")
