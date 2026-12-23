@@ -448,10 +448,10 @@ def render_sidebar() -> str:
             transcript = []
             for item in st.session_state.messages:
                 speaker = "You" if item["role"] == "user" else "KnowLoom"
-                transcript.append(f"## {speaker}\\n\\n{item['content']}")
+                transcript.append(f"## {speaker}\n\n{item['content']}")
             st.download_button(
                 "Download conversation",
-                data="\\n\\n---\\n\\n".join(transcript),
+                data="\n\n---\n\n".join(transcript),
                 file_name="knowloom_conversation.md",
                 mime="text/markdown",
                 use_container_width=True,
