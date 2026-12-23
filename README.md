@@ -1,126 +1,52 @@
-# KnowLoom — Document Intelligence Workspace
+# KnowLoom — Enterprise Knowledge Platform
 
-**KnowLoom** is a document-grounded question-answering application built as an evolution of the Intelligent Enterprise Knowledge Assistant (IEKA) project.
+KnowLoom is the full-stack evolution of the Intelligent Enterprise Knowledge Assistant (IEKA): a multi-user document intelligence workspace that answers questions using evidence retrieved from uploaded files.
 
-Upload PDF, TXT, or DOCX files, ask questions in natural language, and inspect the retrieved passages used to compose each answer.
+## Stack
 
-## What it does
+- Frontend: React, TypeScript, Vite, Nginx
+- API: Python, FastAPI
+- Generation: Google Gemini Flash API
+- RAG: Sentence Transformers embeddings + ChromaDB semantic retrieval
+- Persistence: PostgreSQL for users, document metadata and conversation history
+- Infrastructure: Docker Compose with persistent service volumes
+- CI: Python compilation and frontend production build checks
 
-- **Multi-format ingestion:** extracts text from PDF, TXT, and DOCX files.
-- **Traceable chunking:** splits content into overlapping passages and retains document metadata and PDF page numbers.
-- **Semantic retrieval:** creates embeddings with `sentence-transformers/all-MiniLM-L6-v2` and searches them using a local FAISS index.
-- **Grounded generation:** sends the retrieved context to Google's Gemini Flash model and instructs it not to invent information missing from the uploaded files.
-- **Evidence trail:** shows retrieved passages, source filenames, page information when available, and retrieval similarity scores.
-- **Flexible responses:** standard, formal, analyst-summary, and concise-bullet response styles.
-- **Workspace controls:** view indexed files, clear the index, clear the chat, and export a conversation as Markdown.
+## Current capabilities
 
-## How the RAG flow works
+- Register and sign in with email/password (Argon2 password hashing and signed access tokens).
+- Upload multiple PDF, DOCX and TXT documents.
+- Extract PDF text page by page; chunk text with overlap and retain source metadata.
+- Embed passages locally on CPU and index them in ChromaDB.
+- Ask questions across your own indexed documents and receive Gemini-generated answers with source snippets and page references.
+- Persist document records and conversation history in PostgreSQL.
+- Isolate retrieval by account owner; users cannot query another account's document vectors through the API.
+- Run the web app, API, PostgreSQL and ChromaDB using Docker Compose.
 
-```text
-PDF / TXT / DOCX
-       |
-       v
-Text extraction + overlapping chunks
-       |
-       v
-Hugging Face sentence embeddings
-       |
-       v
-FAISS similarity search <--- User question
-       |
-       v
-Top matching passages
-       |
-       v
-Gemini Flash (context-grounded prompt)
-       |
-       v
-Answer + inspectable source passages
-```
+## Run with Docker
 
-## Technology
+Prerequisites: Docker Desktop with Docker Compose.
 
-| Layer | Technology |
-|---|---|
-| UI | Streamlit |
-| Language | Python |
-| Document extraction | PyMuPDF, python-docx |
-| Embeddings | Sentence Transformers |
-| Vector search | FAISS |
-| Generative model | Google Gemini API |
-| Configuration | Environment variables / Streamlit Secrets |
+1. Copy .env.example to .env.
+2. Set a strong POSTGRES_PASSWORD, a long random JWT_SECRET, and your GEMINI_API_KEY. Keep this file private.
+3. From the repository root run: docker compose up --build
+4. Open the app at http://localhost:8080. API health is at http://localhost:8000/health and interactive API docs at http://localhost:8000/docs.
 
-## Run locally
+The first build downloads Python dependencies and the embedding model. On an 8 GB RAM machine, allow extra time for the first build and avoid running many memory-heavy applications simultaneously.
 
-Python 3.11 is recommended.
+## Repository layout
 
-```bash
-git clone https://github.com/sonia071202/Intelligent_Enterprise_Knowledge_Assistant.git
-cd Intelligent_Enterprise_Knowledge_Assistant
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-```
+- platform/frontend — React user interface
+- platform/backend — FastAPI API, document extraction, embeddings and RAG
+- docker-compose.yml — local multi-service deployment
+- insight_scope — original IEKA code and interim Streamlit rebuild
 
-Set your Gemini key as an environment variable (do not commit it):
+## Security and project status
 
-**Windows PowerShell**
-```powershell
-$env:GEMINI_API_KEY="your-key"
-```
+This is an actively developed portfolio MVP, not a production-ready enterprise service. Authentication and account-scoped document retrieval are implemented, but public deployment still needs database migrations, rate limiting, password reset/email verification, token revocation, document sharing roles, background ingestion, malware scanning, retrieval evaluation, security tests, monitoring, HTTPS and managed secrets.
 
-**macOS/Linux**
-```bash
-export GEMINI_API_KEY="your-key"
-```
+Do not upload confidential documents to an untrusted deployment. Never commit .env or expose PostgreSQL/ChromaDB ports publicly in production.
 
-Launch the app:
+## Product identity
 
-```bash
-streamlit run insight_scope/insight_scope/app/frontend/app.py
-```
-
-## Deploy on Streamlit Community Cloud
-
-Use the entrypoint:
-
-`insight_scope/insight_scope/app/frontend/app.py`
-
-Add these values in the app's **Settings → Secrets**:
-
-```toml
-GEMINI_API_KEY = "your-key"
-GEMINI_MODEL = "gemini-3.8-flash"
-```
-
-See [the deployment guide](insight_scope/STREAMLIT_DEPLOY.md) for the complete steps.
-
-> Gemini 1.5 Flash has been retired. The current default is `gemini-3.8-flash`; the model can be overridden with `GEMINI_MODEL` when required.
-
-## Demo limitations
-
-- The first start downloads the sentence-transformer model and may take a few minutes.
-- The FAISS index and uploaded files currently use local disk. On ephemeral hosting, they may be lost when the app restarts or rebuilds.
-- The demo is not an authenticated multi-user document service. Do not upload confidential or sensitive documents.
-- Gemini API quotas, availability, and billing are controlled by Google.
-
-## Project structure
-
-```text
-.
-├── insight_scope/
-│   ├── insight_scope/
-│   │   ├── app/frontend/app.py
-│   │   ├── config/config.py
-│   │   ├── models/
-│   │   │   ├── embeddings/
-│   │   │   └── llm/
-│   │   └── utils/preprocessing/document_loader.py
-│   └── STREAMLIT_DEPLOY.md
-├── requirements.txt
-└── README.md
-```
-
----
-*KnowLoom is the portfolio-facing product name for the rebuilt IEKA application.*
+KnowLoom — Knowledge, connected. The product name and visual identity are original to this project; IEKA is its project lineage.
