@@ -24,7 +24,7 @@ GPT4ALL_MODEL = os.getenv("GPT4ALL_MODEL", "orca-mini-3b-gguf2-q4_0.gguf")
 GPT4ALL_MODEL_PATH = os.getenv("GPT4ALL_MODEL_PATH")
 
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
-MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "insightscope")
+MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "knowloom")
 
 VECTOR_DB_TYPE = "faiss"
 VECTOR_DB_PATH = os.getenv("VECTOR_DB_PATH", str(BASE_DIR / "vector_db"))
