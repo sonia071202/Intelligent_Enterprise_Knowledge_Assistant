@@ -1,143 +1,86 @@
-"""
-Document loader module for processing various document types.
-"""
+"""Load PDF, TXT and DOCX files and split them into traceable text chunks."""
 import os
-from typing import List, Dict, Any, Optional
-import fitz  # PyMuPDF
-import pandas as pd
-from docx import Document
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import fitz
+from docx import Document
+
 
 class DocumentLoader:
-    """Handles loading and preprocessing of various document types."""
-    
+    """Extract document text and retain source/page metadata for citations."""
+
     def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
-        """
-        Initialize the document loader.
-        
-        Args:
-            chunk_size: Size of text chunks for processing
-            chunk_overlap: Overlap between chunks
-        """
+        if chunk_size <= 0 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
+            raise ValueError("chunk_size must be positive and chunk_overlap smaller than chunk_size.")
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
-    
+
+    def _split_text(
+        self,
+        text: str,
+        metadata: Dict[str, Any],
+        page_num: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        text = (text or "").strip()
+        if not text:
+            return []
+        step = self.chunk_size - self.chunk_overlap
+        chunks = []
+        for start in range(0, len(text), step):
+            piece = text[start:start + self.chunk_size].strip()
+            if len(piece) < 40:
+                continue
+            item_metadata = dict(metadata)
+            if page_num is not None:
+                item_metadata["page"] = page_num
+            chunks.append({"text": piece, "metadata": item_metadata})
+        return chunks
+
     def load_pdf(self, file_path: str) -> List[Dict[str, Any]]:
-        """
-        Load and chunk a PDF document.
-        
-        Args:
-            file_path: Path to the PDF file
-            
-        Returns:
-            List of document chunks with metadata
-        """
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"PDF file not found: {file_path}")
-        
-        doc = fitz.open(file_path)
-        chunks = []
-        
-        # Extract document metadata
-        metadata = {
-            "source": file_path,
-            "title": os.path.basename(file_path),
-            "pages": len(doc),
-            "file_type": "pdf"
-        }
-        
-        text_content = ""
-        for page_num, page in enumerate(doc):
-            text = page.get_text()
-            text_content += text
-            
-            # Create chunks when text_content exceeds chunk_size
-            if len(text_content) >= self.chunk_size:
-                chunks.extend(self._create_chunks(text_content, metadata, page_num))
-                # Keep the overlap for the next chunk
-                text_content = text_content[-self.chunk_overlap:]
-        
-        # Add any remaining text as a chunk
-        if text_content:
-            chunks.extend(self._create_chunks(text_content, metadata, len(doc)-1))
-            
+        chunks: List[Dict[str, Any]] = []
+        with fitz.open(file_path) as pdf:
+            base = {
+                "source": Path(file_path).name,
+                "title": Path(file_path).name,
+                "pages": len(pdf),
+                "file_type": "pdf",
+            }
+            for page_index, page in enumerate(pdf, start=1):
+                page_metadata = dict(base)
+                chunks.extend(self._split_text(page.get_text("text"), page_metadata, page_index))
         return chunks
-    
+
     def load_text(self, file_path: str) -> List[Dict[str, Any]]:
-        """
-        Load and chunk a text document.
-        
-        Args:
-            file_path: Path to the text file
-            
-        Returns:
-            List of document chunks with metadata
-        """
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"Text file not found: {file_path}")
-        
-        with open(file_path, 'r', encoding='utf-8') as file:
-            text_content = file.read()
-        
+        text = Path(file_path).read_text(encoding="utf-8", errors="replace")
         metadata = {
-            "source": file_path,
-            "title": os.path.basename(file_path),
-            "file_type": "text"
+            "source": Path(file_path).name,
+            "title": Path(file_path).name,
+            "file_type": "text",
         }
-        
-        return self._create_chunks(text_content, metadata)
+        return self._split_text(text, metadata)
 
     def load_docx(self, file_path: str) -> List[Dict[str, Any]]:
-        """
-        Load and chunk a DOCX document.
-
-        Args:
-            file_path: Path to the DOCX file
-
-        Returns:
-            List of document chunks with metadata
-        """
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"DOCX file not found: {file_path}")
-
         doc = Document(file_path)
-        text_content = "\n".join(p.text for p in doc.paragraphs if p.text and p.text.strip())
-
+        text = "\n".join(p.text for p in doc.paragraphs if p.text and p.text.strip())
         metadata = {
-            "source": file_path,
-            "title": os.path.basename(file_path),
-            "file_type": "docx"
+            "source": Path(file_path).name,
+            "title": Path(file_path).name,
+            "file_type": "docx",
         }
+        return self._split_text(text, metadata)
 
-        return self._create_chunks(text_content, metadata)
-    
-    def _create_chunks(self, text: str, metadata: Dict[str, Any], page_num: Optional[int] = None) -> List[Dict[str, Any]]:
-        """
-        Split text into chunks of specified size.
-        
-        Args:
-            text: Text to split into chunks
-            metadata: Document metadata
-            page_num: Page number (optional)
-            
-        Returns:
-            List of chunks with metadata
-        """
-        chunks = []
-        
-        # Simple chunking by character count
-        for i in range(0, len(text), self.chunk_size - self.chunk_overlap):
-            chunk_text = text[i:i + self.chunk_size]
-            if len(chunk_text) < 100:  # Skip very small chunks
-                continue
-                
-            chunk_metadata = metadata.copy()
-            if page_num is not None:
-                chunk_metadata["page"] = page_num
-            
-            chunks.append({
-                "text": chunk_text,
-                "metadata": chunk_metadata
-            })
-        
-        return chunks
+    def _create_chunks(
+        self,
+        text: str,
+        metadata: Dict[str, Any],
+        page_num: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Backward-compatible alias for the original chunking helper."""
+        return self._split_text(text, metadata, page_num)
