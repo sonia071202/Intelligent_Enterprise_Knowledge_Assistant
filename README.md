@@ -91,12 +91,12 @@ Add these values in the app's **Settings → Secrets**:
 
 ```toml
 GEMINI_API_KEY = "your-key"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.8-flash"
 ```
 
 See [the deployment guide](insight_scope/STREAMLIT_DEPLOY.md) for the complete steps.
 
-> Gemini 1.5 Flash has been retired. The current default is `gemini-2.5-flash`; the model can be overridden with `GEMINI_MODEL` when required.
+> Gemini 1.5 Flash has been retired. The current default is `gemini-3.8-flash`; the model can be overridden with `GEMINI_MODEL` when required.
 
 ## Demo limitations
 
