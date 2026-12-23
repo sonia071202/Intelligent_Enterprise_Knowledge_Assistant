@@ -1,6 +1,6 @@
-# Deploy IEKA on Streamlit Community Cloud
+# Deploy KnowLoom on Streamlit Community Cloud
 
-The Streamlit entry point is:
+KnowLoom runs as a Streamlit document-intelligence workspace. The entry point is:
 
 `insight_scope/insight_scope/app/frontend/app.py`
 
@@ -13,7 +13,7 @@ The runtime dependencies are in `insight_scope/requirements.txt`.
 3. Create an API key and copy it somewhere private.
 4. Do not commit the key to GitHub or paste it into chat.
 
-Your original Gemini 1.5 Flash model is no longer available. IEKA defaults to `gemini-3.5-flash-lite`, a current Flash-Lite option suitable for a lightweight demo. You can override it with the `GEMINI_MODEL` environment variable.
+Your original Gemini 1.5 Flash model is no longer available. KnowLoom defaults to `gemini-3.5-flash-lite`, a current Flash-Lite option suitable for a lightweight demo. You can override it with the `GEMINI_MODEL` environment variable.
 
 ## 2. Deploy
 
